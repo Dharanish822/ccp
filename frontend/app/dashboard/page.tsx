@@ -4,7 +4,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { getCandidates, CandidateRecord } from "../../lib/candidates";
+import { getCandidates, CandidateRecord, getCandidateInsights } from "../../lib/candidates";
 
 const fairnessChecks = [
   { label: "Skill parity", score: 96 },
@@ -19,6 +19,7 @@ export default function DashboardPage() {
   const [scanResult, setScanResult] = useState("No scan run yet");
   const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
   const [isChecking, setIsChecking] = useState(true);
+  const [viewFilter, setViewFilter] = useState<"all" | "top" | "new">("all");
 
   useEffect(() => {
     try {
@@ -37,6 +38,25 @@ export default function DashboardPage() {
   }, [router]);
 
   const savedCandidates = useMemo(() => candidates.filter((candidate) => candidate.isSaved !== false), [candidates]);
+  const pipelineInsights = useMemo(() => getCandidateInsights(candidates), [candidates]);
+
+  const visibleCandidates = useMemo(() => {
+    const sorted = [...savedCandidates].sort((a, b) => {
+      const matchA = Math.max(78, Math.min(98, 85 + a.experience * 2));
+      const matchB = Math.max(78, Math.min(98, 85 + b.experience * 2));
+      return matchB - matchA;
+    });
+
+    if (viewFilter === "top") {
+      return sorted.slice(0, 4);
+    }
+
+    if (viewFilter === "new") {
+      return sorted.filter((candidate) => candidate.status === "New" || candidate.interviewStage === "Screening");
+    }
+
+    return sorted;
+  }, [savedCandidates, viewFilter]);
 
   const handleFairnessScan = () => {
     setIsScanning(true);
@@ -78,8 +98,8 @@ export default function DashboardPage() {
             <Link href="/dashboard/upload" className="inline-flex rounded-full bg-accent px-5 py-3 text-sm font-semibold text-black transition hover:bg-violet-500">
               Upload resume
             </Link>
-            <Link href="#fairness" className="inline-flex rounded-full border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10">
-              New job briefing
+            <Link href="/dashboard/analytics" className="inline-flex rounded-full border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10">
+              View analytics
             </Link>
             <button
               type="button"
@@ -123,23 +143,58 @@ export default function DashboardPage() {
         </div>
 
         <div className="mb-8 rounded-[2rem] border border-white/10 bg-white/5 p-6 shadow-glow">
-          <div className="mb-5 flex items-center justify-between">
+          <div className="mb-5 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             <div>
               <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Saved candidates</p>
               <h2 className="mt-2 text-2xl font-semibold text-white">Recent applicant database</h2>
             </div>
-            <Link href="/dashboard/upload" className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white hover:bg-white/10">
-              Add resume
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { value: "all", label: "All" },
+                { value: "top", label: "Top fit" },
+                { value: "new", label: "New" },
+              ].map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setViewFilter(option.value as "all" | "top" | "new")}
+                  className={`rounded-full px-3 py-2 text-xs font-semibold uppercase tracking-[0.2em] transition ${
+                    viewFilter === option.value
+                      ? "bg-accent text-black"
+                      : "border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+              <Link href="/dashboard/upload" className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white hover:bg-white/10">
+                Add resume
+              </Link>
+            </div>
+          </div>
+
+          <div className="mb-5 grid gap-4 md:grid-cols-3">
+            <div className="rounded-[1.25rem] border border-white/10 bg-slate-950/40 p-4">
+              <p className="text-xs uppercase tracking-[0.25em] text-slate-400">Shortlisted</p>
+              <p className="mt-3 text-3xl font-semibold text-white">{pipelineInsights.shortlisted}</p>
+            </div>
+            <div className="rounded-[1.25rem] border border-white/10 bg-slate-950/40 p-4">
+              <p className="text-xs uppercase tracking-[0.25em] text-slate-400">Avg. fit score</p>
+              <p className="mt-3 text-3xl font-semibold text-white">{pipelineInsights.avgFit}%</p>
+            </div>
+            <div className="rounded-[1.25rem] border border-white/10 bg-slate-950/40 p-4">
+              <p className="text-xs uppercase tracking-[0.25em] text-slate-400">Core skills</p>
+              <p className="mt-3 text-sm font-medium text-cyan-200">{pipelineInsights.topSkills.join(" • ") || "No skills mapped"}</p>
+            </div>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {savedCandidates.length === 0 ? (
+            {visibleCandidates.length === 0 ? (
               <div className="rounded-[1.5rem] border border-dashed border-white/10 bg-slate-950/30 p-6 text-slate-300 md:col-span-2 xl:col-span-3">
-                No saved candidates yet. Upload a resume to populate your shortlist.
+                No candidates match this filter yet. Upload a resume to populate your shortlist.
               </div>
             ) : (
-              savedCandidates.map((candidate) => (
+              visibleCandidates.map((candidate) => (
                 <Link key={candidate.id} href={`/candidate/${candidate.id}`} className="rounded-[1.5rem] border border-white/10 bg-slate-950/40 p-4 transition hover:border-cyan-400/40">
                   <div className="flex items-center justify-between">
                     <div>

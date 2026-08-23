@@ -174,8 +174,62 @@ export function toggleCandidateSaved(id: string) {
   return next.find((candidate) => candidate.id === id) ?? null;
 }
 
+export function getCandidateInsights(candidates: CandidateRecord[]) {
+  const shortlisted = candidates.filter((candidate) => candidate.isSaved !== false || candidate.status === "Shortlisted").length;
+  const avgExperience = candidates.length
+    ? Math.round(candidates.reduce((sum, candidate) => sum + candidate.experience, 0) / candidates.length)
+    : 0;
+  const topSkills = Array.from(
+    new Set(candidates.flatMap((candidate) => candidate.skills)),
+  ).slice(0, 6);
+  const avgFit = candidates.length
+    ? Math.round(candidates.reduce((sum, candidate) => sum + Math.max(78, Math.min(98, 85 + candidate.experience * 2)), 0) / candidates.length)
+    : 0;
+
+  return {
+    shortlisted,
+    avgExperience,
+    avgFit,
+    topSkills,
+  };
+}
+
 export async function createCandidateFromUpload(file: File) {
   const extension = file.name.split(".").pop()?.toLowerCase();
+
+  try {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    if (extension === "pdf" || extension === "txt" || extension === "doc" || extension === "docx") {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const response = await fetch(`${apiBase}/api/resumes/parse`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (response.ok) {
+        const payload = await response.json();
+        const parsedText = payload.text || payload.resume_text || "";
+        const candidate = generateCandidateFromText(file, parsedText);
+
+        return addCandidate({
+          ...candidate,
+          name: payload.name || candidate.name,
+          email: payload.email || candidate.email,
+          location: payload.location || candidate.location,
+          experience: Number(payload.experience_years ?? candidate.experience),
+          skills: Array.isArray(payload.skills) && payload.skills.length > 0 ? payload.skills : candidate.skills,
+          summary: payload.text ? candidate.summary : `Extracted resume details from ${file.name}.`,
+          isSaved: true,
+          interviewStage: "Screening",
+          status: "Shortlisted",
+        });
+      }
+    }
+  } catch {
+    // fall back to local parsing if the backend is unavailable
+  }
 
   let text = "";
 
@@ -183,7 +237,7 @@ export async function createCandidateFromUpload(file: File) {
     if (extension === "txt") {
       text = await file.text();
     } else if (extension === "pdf") {
-      text = `Uploaded file: ${file.name}. PDF parse is summarized by the platform because binary PDF content is not directly rendered in the UI.`;
+      text = `Uploaded file: ${file.name}. PDF extraction is handled by the backend when the API is available.`;
     } else if (extension === "doc" || extension === "docx") {
       text = `Uploaded file: ${file.name}. Word resume detected and normalized into a structured candidate profile.`;
     } else {
