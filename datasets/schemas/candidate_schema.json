@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Candidate",
+  "type": "object",
+  "properties": {
+    "candidate_id": { "type": "string" },
+    "name": { "type": "string" },
+    "email": { "type": "string", "format": "email" },
+    "location": { "type": "string" },
+    "skills": { "type": "array", "items": { "type": "string" } },
+    "education": { "type": "array", "items": { "type": "object" } },
+    "experience": { "type": "array", "items": { "type": "object" } },
+    "projects": { "type": "array", "items": { "type": "object" } },
+    "certifications": { "type": "array", "items": { "type": "object" } },
+    "total_experience_years": { "type": "number" },
+    "resume_text": { "type": "string" }
+  },
+  "required": ["candidate_id", "name", "skills", "total_experience_years", "resume_text"]
+}

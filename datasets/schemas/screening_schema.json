@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ScreeningResult",
+  "type": "object",
+  "properties": {
+    "screening_id": { "type": "string" },
+    "candidate_id": { "type": "string" },
+    "job_id": { "type": "string" },
+    "skill_score": { "type": "number" },
+    "semantic_score": { "type": "number" },
+    "experience_score": { "type": "number" },
+    "education_score": { "type": "number" },
+    "project_score": { "type": "number" },
+    "certification_score": { "type": "number" },
+    "overall_score": { "type": "number" },
+    "recommendation": { "type": "string" },
+    "missing_skills": { "type": "array", "items": { "type": "string" } },
+    "matched_skills": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["screening_id", "candidate_id", "job_id", "overall_score", "recommendation"]
+}
