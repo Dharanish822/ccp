@@ -12,6 +12,8 @@ async def create_job(db: AsyncSession, organization_id: str, job_data: JobCreate
         location=job_data.location,
         employment_type=job_data.employment_type,
         description=job_data.description,
+        required_skills=job_data.required_skills,
+        preferred_skills=job_data.preferred_skills,
         minimum_experience_years=job_data.minimum_experience_years,
         education_requirements=job_data.education_requirements,
         responsibilities=job_data.responsibilities,
