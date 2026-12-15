@@ -1,15 +1,16 @@
+import uuid
 from datetime import datetime
 from typing import List, Optional
 from pydantic import BaseModel
 
 class ScreeningCreate(BaseModel):
-    candidate_id: str
-    job_id: str
+    candidate_id: uuid.UUID
+    job_id: uuid.UUID
 
 class ScreeningRead(BaseModel):
-    id: str
-    candidate_id: str
-    job_id: str
+    id: uuid.UUID
+    candidate_id: uuid.UUID
+    job_id: uuid.UUID
     skill_score: float
     semantic_score: float
     experience_score: float

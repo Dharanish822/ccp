@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime
 from typing import List, Optional
 from pydantic import BaseModel, Field
@@ -19,7 +20,7 @@ class JobCreate(JobBase):
     pass
 
 class JobRead(JobBase):
-    id: str
+    id: uuid.UUID
     created_at: datetime
     updated_at: datetime
 

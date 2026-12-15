@@ -23,6 +23,6 @@ async def get_current_user(token: str = Depends(reusable_oauth2), db: AsyncSessi
     except JWTError:
         raise credentials_exception
     user = await get_user_by_email(db, email=email)
-    if user is None:
+    if user is None or not user.is_active:
         raise credentials_exception
     return user

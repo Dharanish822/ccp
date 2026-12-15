@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRequireAuth } from "../../../lib/auth";
 import {
   CandidateRecord,
   getCandidateById,
@@ -17,6 +18,7 @@ const FIELD =
 
 export default function CandidateDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter();
+  const { user } = useRequireAuth();
   const [candidate, setCandidate] = useState<CandidateRecord | null>(null);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState("Shortlisted");
@@ -29,19 +31,14 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
   const [scoreError, setScoreError] = useState("");
 
   useEffect(() => {
-    const auth = window.localStorage.getItem("intellihire_auth");
-    if (!auth) {
-      router.replace("/login");
-      return;
-    }
-
+    if (!user) return;
     const loaded = getCandidateById(params.id) ?? null;
     setCandidate(loaded);
     if (loaded) {
       setNotes(loaded.recruiterNotes ?? "");
       setStatus(loaded.status ?? "Shortlisted");
     }
-  }, [params.id, router]);
+  }, [params.id, user]);
 
   const handleScrollToResume = () => {
     document.getElementById("resume-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -90,6 +87,14 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
     const updated = updateCandidateRecord({ ...candidate, recruiterNotes: notes, status });
     setCandidate(updated);
   };
+
+  if (!user) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-surface px-6 py-10 text-white">
+        <div className="rounded-[2rem] border border-white/10 bg-white/5 p-8 text-center shadow-glow">Checking recruiter access...</div>
+      </main>
+    );
+  }
 
   if (!candidate) {
     return (

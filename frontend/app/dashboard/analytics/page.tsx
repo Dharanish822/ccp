@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   Area,
@@ -17,31 +16,19 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useRequireAuth } from "../../../lib/auth";
 import { CandidateRecord, getCandidateInsights, getCandidates } from "../../../lib/candidates";
 
 const COLORS = ["#7c3aed", "#22d3ee", "#34d399", "#fbbf24", "#f472b6"];
 const STATUSES = ["New", "Shortlisted", "Interview", "Rejected"];
 
 export default function AnalyticsPage() {
-  const router = useRouter();
+  const { user } = useRequireAuth();
   const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
-  const [isChecking, setIsChecking] = useState(true);
 
   useEffect(() => {
-    try {
-      const auth = window.localStorage.getItem("intellihire_auth");
-      if (!auth) {
-        router.replace("/login");
-        return;
-      }
-    } catch {
-      router.replace("/login");
-      return;
-    }
-
-    setCandidates(getCandidates());
-    setIsChecking(false);
-  }, [router]);
+    if (user) setCandidates(getCandidates());
+  }, [user]);
 
   const stats = useMemo(() => {
     const total = candidates.length;
@@ -121,7 +108,7 @@ export default function AnalyticsPage() {
     return items;
   }, [candidates, skillMix]);
 
-  if (isChecking) {
+  if (!user) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-surface px-4 py-8 text-white">
         <div className="rounded-[2rem] border border-white/10 bg-white/5 p-8 text-center shadow-glow">Checking recruiter access...</div>

@@ -140,7 +140,7 @@ def _build_match(
     }
 
 @router.get("/{resume_id}", response_model=ResumeRead)
-async def read_resume(resume_id: str, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
+async def read_resume(resume_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
     resume = await get_resume(db, resume_id, current_user.organization_id)
     if not resume:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found")

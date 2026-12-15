@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChangeEvent, useState } from "react";
+import { useRequireAuth } from "../../../lib/auth";
 import { createCandidateFromUpload } from "../../../lib/candidates";
 
 export default function UploadPage() {
   const router = useRouter();
+  const { user } = useRequireAuth();
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [message, setMessage] = useState("");
@@ -38,6 +40,14 @@ export default function UploadPage() {
       setIsUploading(false);
     }
   };
+
+  if (!user) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-surface via-surface2 to-black px-4 py-10 text-white">
+        <div className="rounded-[2rem] border border-white/10 bg-white/5 p-8 text-center shadow-glow">Checking recruiter access...</div>
+      </main>
+    );
+  }
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-surface via-surface2 to-black px-4 py-10">

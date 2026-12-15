@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime
 from enum import Enum
 from typing import Any, List, Optional
@@ -12,7 +13,7 @@ class ResumeStatus(str, Enum):
     failed = "failed"
 
 class ResumeRead(BaseModel):
-    id: str
+    id: uuid.UUID
     filename: str
     status: ResumeStatus
     parsed_data: Optional[Any]

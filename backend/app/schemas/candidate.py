@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime
 from typing import List, Optional
 from pydantic import BaseModel
@@ -14,7 +15,7 @@ class CandidateCreate(CandidateBase):
     pass
 
 class CandidateRead(CandidateBase):
-    id: str
+    id: uuid.UUID
     created_at: datetime
     updated_at: datetime
 

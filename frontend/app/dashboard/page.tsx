@@ -2,32 +2,19 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { getCandidates, CandidateRecord, compareByFit, getCandidateInsights, isSampleCandidate } from "../../lib/candidates";
 import FairnessScanner from "../../components/FairnessScanner";
+import { useRequireAuth } from "../../lib/auth";
 
 export default function DashboardPage() {
-  const router = useRouter();
+  const { user, signOut } = useRequireAuth();
   const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
-  const [isChecking, setIsChecking] = useState(true);
   const [viewFilter, setViewFilter] = useState<"all" | "top" | "new">("all");
 
   useEffect(() => {
-    try {
-      const auth = window.localStorage.getItem("intellihire_auth");
-      if (!auth) {
-        router.replace("/login");
-        return;
-      }
-    } catch {
-      router.replace("/login");
-      return;
-    }
-
-    setCandidates(getCandidates());
-    setIsChecking(false);
-  }, [router]);
+    if (user) setCandidates(getCandidates());
+  }, [user]);
 
   const savedCandidates = useMemo(() => candidates.filter((candidate) => candidate.isSaved !== false), [candidates]);
   const pipelineInsights = useMemo(() => getCandidateInsights(candidates), [candidates]);
@@ -48,16 +35,7 @@ export default function DashboardPage() {
     return sorted;
   }, [savedCandidates, viewFilter]);
 
-  const signOut = () => {
-    try {
-      window.localStorage.removeItem("intellihire_auth");
-    } catch {
-      // ignore stale browser storage exceptions
-    }
-    router.push("/login");
-  };
-
-  if (isChecking) {
+  if (!user) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-surface px-4 py-8 text-white">
         <div className="rounded-[2rem] border border-white/10 bg-white/5 p-8 text-center shadow-glow">Checking dashboard access...</div>
@@ -73,6 +51,9 @@ export default function DashboardPage() {
             <p className="text-sm uppercase tracking-[0.35em] text-cyan-300">Recruiter workspace</p>
             <h1 className="mt-3 text-3xl font-semibold text-white">Recruitment dashboard</h1>
             <p className="mt-2 text-slate-300">Track job performance, candidate rankings, and AI screening insights in one place.</p>
+            <p className="mt-3 text-sm text-slate-400">
+              Signed in as <span className="text-white">{user.full_name || user.email}</span> · {user.organization_name} · {user.role}
+            </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link href="/dashboard/upload" className="inline-flex rounded-full bg-accent px-5 py-3 text-sm font-semibold text-black transition hover:bg-violet-500">
