@@ -2,6 +2,10 @@
 
 import { motion } from "framer-motion";
 import { useState } from "react";
+import FairnessScanner from "./FairnessScanner";
+
+const SAMPLE_JOB_DESCRIPTION =
+  "We're hiring a young, energetic rockstar developer to join our team. He will crush deadlines and thrive in our work hard, play hard culture. Native English speaker preferred.";
 
 function HeroChart() {
   return (
@@ -36,20 +40,6 @@ function HeroChart() {
 
 export default function HeroSection() {
   const [reviewState, setReviewState] = useState(0);
-  const [fairnessState, setFairnessState] = useState(0);
-
-  const fairnessChecks = [
-    { label: "Skill parity", score: 96 },
-    { label: "Experience equity", score: 91 },
-    { label: "Education balance", score: 94 },
-    { label: "Tone neutrality", score: 89 },
-  ];
-
-  const fairnessStatus = [
-    "Low bias risk • fairness confidence 96%",
-    "Strong equity signal • fairness confidence 97%",
-    "Balanced ranking signal • fairness confidence 95%",
-  ];
 
   const reviewMessages = [
     "Strongly Recommended — candidate demonstrates high alignment with your technical requirements and cultural fit signals.",
@@ -58,52 +48,11 @@ export default function HeroSection() {
   ];
 
   const currentMessage = reviewMessages[reviewState % reviewMessages.length];
-  const currentFairnessStatus = fairnessStatus[fairnessState % fairnessStatus.length];
 
   return (
     <div className="space-y-10">
-      <section id="fairness" className="grid gap-6 lg:grid-cols-[1.25fr_0.85fr] lg:items-stretch">
-        <div className="rounded-[2rem] border border-white/10 bg-white/5 p-6 shadow-glow backdrop-blur-xl">
-          <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Novelty feature</p>
-          <h3 className="mt-3 text-4xl font-semibold text-white">AI fairness radar</h3>
-
-          <div className="mt-6 space-y-5">
-            {fairnessChecks.map((check) => (
-              <div key={check.label}>
-                <div className="mb-2 flex items-center justify-between text-sm text-slate-300">
-                  <span>{check.label}</span>
-                  <span>{check.score}%</span>
-                </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400"
-                    style={{ width: `${check.score}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setFairnessState((current) => current + 1)}
-            className="mt-7 rounded-full bg-gradient-to-r from-violet-500 to-violet-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-500/30 transition hover:scale-[1.02] hover:from-violet-400 hover:to-violet-500"
-          >
-            {fairnessState === 0 ? "Run fairness scan" : "Refresh scan"}
-          </button>
-        </div>
-
-        <div className="rounded-[2rem] border border-white/10 bg-surface2 p-6 shadow-glow">
-          <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Scan output</p>
-          <div className="mt-6 rounded-[1.5rem] border border-emerald-500/30 bg-emerald-500/10 p-5">
-            <p className="text-xs uppercase tracking-[0.28em] text-emerald-300">Status</p>
-            <p className="mt-4 text-2xl font-semibold text-white">{currentFairnessStatus}</p>
-          </div>
-
-          <p className="mt-5 text-base leading-7 text-slate-300">
-            This guardrail helps recruiters review whether the AI model is overweighting a single resume signal before ranking candidates.
-          </p>
-        </div>
+      <section id="fairness">
+        <FairnessScanner hero initialText={SAMPLE_JOB_DESCRIPTION} />
       </section>
 
       <div id="ai-screening" className="grid gap-10 lg:grid-cols-[1.3fr_1fr] xl:gap-14">
