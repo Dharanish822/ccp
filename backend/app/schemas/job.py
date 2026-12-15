@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 class JobBase(BaseModel):
     title: str
@@ -20,12 +20,11 @@ class JobCreate(JobBase):
     pass
 
 class JobRead(JobBase):
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        orm_mode = True
 
 class JobAnalyticsRead(BaseModel):
     job_id: str

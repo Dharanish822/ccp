@@ -1,13 +1,15 @@
 import uuid
 from datetime import datetime
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 class ScreeningCreate(BaseModel):
     candidate_id: uuid.UUID
     job_id: uuid.UUID
 
 class ScreeningRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
     candidate_id: uuid.UUID
     job_id: uuid.UUID
@@ -23,6 +25,3 @@ class ScreeningRead(BaseModel):
     matched_skills: List[str]
     details: Optional[dict]
     created_at: datetime
-
-    class Config:
-        orm_mode = True
