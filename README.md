@@ -21,10 +21,23 @@ An enterprise-grade AI resume screening platform that automates resume parsing, 
 
 ## Quick Start
 
-1. Copy `.env.example` to `.env`
-2. Run `docker compose up --build`
+1. Copy `.env.example` to `.env` and set `JWT_SECRET` to a long random value
+2. Run `docker compose up --build` (the backend applies database migrations before it starts)
 3. Visit `http://localhost:3000`
 4. API docs: `http://localhost:8000/docs`
+
+### Running the backend without Docker
+
+```bash
+cd backend
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
+export DATABASE_URL=sqlite+aiosqlite:///./dev.db REDIS_URL=redis://localhost:6379/0 JWT_SECRET=dev-only-secret
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.main:app --reload --port 8000
+```
+
+The API refuses to start if the database is missing migrations, and says which command to run.
+See [docs/database.md](docs/database.md#migrations) for creating new migrations.
 
 ## Project Structure
 
