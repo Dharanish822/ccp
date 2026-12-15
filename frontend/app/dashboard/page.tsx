@@ -98,6 +98,9 @@ export default function DashboardPage() {
             <Link href="/dashboard/upload" className="inline-flex rounded-full bg-accent px-5 py-3 text-sm font-semibold text-black transition hover:bg-violet-500">
               Upload resume
             </Link>
+            <Link href="/dashboard/match" className="inline-flex rounded-full border border-cyan-400/30 bg-cyan-400/10 px-5 py-3 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-400/20">
+              Match Studio
+            </Link>
             <Link href="/dashboard/analytics" className="inline-flex rounded-full border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10">
               View analytics
             </Link>

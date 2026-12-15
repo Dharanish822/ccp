@@ -14,13 +14,14 @@ async def get_candidate(db: AsyncSession, candidate_id: str, organization_id: st
     )
     return result.scalars().first()
 
-async def create_candidate(db: AsyncSession, organization_id: str, name: str, email: str | None, location: str | None, resume_text: str | None, total_experience_years: int) -> Candidate:
+async def create_candidate(db: AsyncSession, organization_id: str, name: str, email: str | None, location: str | None, resume_text: str | None, total_experience_years: int, skills: list[str] | None = None) -> Candidate:
     candidate = Candidate(
         name=name,
         email=email,
         location=location,
         resume_text=resume_text,
         total_experience_years=total_experience_years,
+        skills_json=skills or [],
         organization_id=organization_id,
     )
     db.add(candidate)

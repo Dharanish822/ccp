@@ -15,6 +15,14 @@ NORMALIZATION_MAP = {
     "gcp": "GCP",
     "javascript": "JavaScript",
     "typescript": "TypeScript",
+    "fastapi": "FastAPI",
+    "mongodb": "MongoDB",
+    "numpy": "NumPy",
+    "graphql": "GraphQL",
+    "nlp": "NLP",
+    "sql": "SQL",
+    "scikit-learn": "Scikit-learn",
+    "sparknlp": "SparkNLP",
 }
 
 def normalize_skill(skill: str) -> str:

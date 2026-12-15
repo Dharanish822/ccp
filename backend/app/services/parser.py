@@ -11,8 +11,14 @@ from app.core.database import AsyncSession
 SKILL_KEYWORDS = [
     "python", "fastapi", "django", "flask", "sql", "postgresql", "mongodb", "aws", "azure", "gcp",
     "react", "nextjs", "typescript", "javascript", "node", "docker", "kubernetes", "pandas", "numpy",
-    "tensorflow", "pytorch", "scikit-learn", "sparknlp", "tableau", "docker", "linux", "git",
+    "tensorflow", "pytorch", "scikit-learn", "sparknlp", "tableau", "linux", "git", "java", "golang",
+    "machine learning", "graphql", "terraform", "redis", "kafka", "spark", "airflow", "nlp",
 ]
+
+# Whole-word match so "sql" does not fire inside "postgresql" or "git" inside "github".
+_SKILL_PATTERNS = {
+    skill: re.compile(rf"(?<![\w+#]){re.escape(skill)}(?![\w+#])", re.IGNORECASE) for skill in SKILL_KEYWORDS
+}
 
 EMAIL_PATTERN = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
 PHONE_PATTERN = re.compile(r"\+?\d[\d\s().-]{7,}\d")
@@ -34,8 +40,7 @@ def parse_resume_text(text: str) -> dict[str, Any]:
     cleaned = clean_text(text)
     email = EMAIL_PATTERN.search(cleaned)
     phone = PHONE_PATTERN.search(cleaned)
-    skills = [skill for skill in SKILL_KEYWORDS if skill.lower() in cleaned.lower()]
-    skills = normalize_skill_list(skills)
+    skills = find_skills(cleaned)
     name = None
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if lines:
@@ -52,6 +57,13 @@ def parse_resume_text(text: str) -> dict[str, Any]:
         "experience_years": experience_years,
         "raw_lines": lines,
     }
+
+def find_skills(text: str) -> list[str]:
+    return normalize_skill_list(skill for skill, pattern in _SKILL_PATTERNS.items() if pattern.search(text))
+
+def skill_pattern(skill: str) -> re.Pattern:
+    key = skill.lower()
+    return _SKILL_PATTERNS.get(key) or re.compile(rf"(?<![\w+#]){re.escape(key)}(?![\w+#])", re.IGNORECASE)
 
 def extract_experience(text: str) -> int:
     matches = re.findall(r"(\d+)\+?\s+years", text, flags=re.IGNORECASE)
@@ -81,6 +93,7 @@ async def analyze_resume(db: AsyncSession, resume_id: str, file_path: str, organ
         location=parsed["location"],
         resume_text=parsed["text"],
         total_experience_years=parsed["experience_years"],
+        skills=parsed["skills"],
     )
     parsed["candidate_id"] = str(candidate.id)
     await update_resume_status(db, resume_id, "completed", parsed)
