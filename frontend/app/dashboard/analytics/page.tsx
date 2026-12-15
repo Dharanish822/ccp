@@ -17,9 +17,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { CandidateRecord, getCandidates } from "../../../lib/candidates";
+import { CandidateRecord, getCandidateInsights, getCandidates } from "../../../lib/candidates";
 
-const COLORS = ["#7c3aed", "#22d3ee", "#34d399", "#fbbf24"];
+const COLORS = ["#7c3aed", "#22d3ee", "#34d399", "#fbbf24", "#f472b6"];
+const STATUSES = ["New", "Shortlisted", "Interview", "Rejected"];
 
 export default function AnalyticsPage() {
   const router = useRouter();
@@ -44,29 +45,30 @@ export default function AnalyticsPage() {
 
   const stats = useMemo(() => {
     const total = candidates.length;
-    const shortlisted = candidates.filter((candidate) => candidate.isSaved !== false || candidate.status === "Shortlisted").length;
-    const avgFit = total
-      ? Math.round(candidates.reduce((sum, candidate) => sum + Math.max(78, Math.min(98, 85 + candidate.experience * 2)), 0) / total)
-      : 0;
-    const avgExp = total
-      ? Math.round(candidates.reduce((sum, candidate) => sum + candidate.experience, 0) / total)
-      : 0;
-    const interviews = Math.max(3, Math.round(shortlisted * 0.6));
-
-    return { total, shortlisted, avgFit, avgExp, interviews };
+    const insights = getCandidateInsights(candidates);
+    const interviews = candidates.filter((candidate) => candidate.status === "Interview").length;
+    return { total, shortlisted: insights.shortlisted, avgFit: insights.avgFit, scoredCount: insights.scoredCount, interviews };
   }, [candidates]);
 
-  const weeklyPipeline = useMemo(
-    () => [
-      { name: "Mon", candidates: 10, fit: 80 },
-      { name: "Tue", candidates: 15, fit: 82 },
-      { name: "Wed", candidates: 12, fit: 84 },
-      { name: "Thu", candidates: 18, fit: 88 },
-      { name: "Fri", candidates: 22, fit: 91 },
-      { name: "Sat", candidates: 19, fit: 89 },
-    ],
-    [candidates],
-  );
+  // Candidates added per day over the last 7 days, from their real createdAt dates.
+  const weeklyPipeline = useMemo(() => {
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const day = new Date();
+      day.setHours(0, 0, 0, 0);
+      day.setDate(day.getDate() - (6 - index));
+      return day;
+    });
+    return days.map((day) => {
+      const next = new Date(day);
+      next.setDate(day.getDate() + 1);
+      const added = candidates.filter((candidate) => {
+        const created = new Date(candidate.createdAt);
+        return created >= day && created < next;
+      }).length;
+      return { name: day.toLocaleDateString(undefined, { weekday: "short" }), candidates: added };
+    });
+  }, [candidates]);
+  const addedThisWeek = weeklyPipeline.reduce((sum, day) => sum + day.candidates, 0);
 
   const skillMix = useMemo(() => {
     const skillCounts = candidates.reduce<Record<string, number>>((acc, candidate) => {
@@ -82,15 +84,42 @@ export default function AnalyticsPage() {
       .map(([name, value]) => ({ name, value }));
   }, [candidates]);
 
-  const stageMix = useMemo(() => {
-    const rows = [
-      { name: "Shortlisted", value: Math.max(1, stats.shortlisted) },
-      { name: "Screening", value: Math.max(1, candidates.filter((candidate) => candidate.interviewStage === "Screening").length || 2) },
-      { name: "Final round", value: Math.max(1, candidates.filter((candidate) => candidate.interviewStage === "Final round").length || 1) },
-      { name: "Offer", value: Math.max(1, candidates.filter((candidate) => candidate.status === "Offer").length || 1) },
-    ];
-    return rows;
-  }, [candidates, stats.shortlisted]);
+  // Real status counts. Stages with nobody in them are left out rather than padded.
+  const stageMix = useMemo(
+    () =>
+      STATUSES.map((name) => ({ name, value: candidates.filter((candidate) => (candidate.status ?? "New") === name).length })).filter(
+        (row) => row.value > 0,
+      ),
+    [candidates],
+  );
+
+  // Data-driven focus points instead of canned advice.
+  const focus = useMemo(() => {
+    const items: string[] = [];
+    const scored = candidates.filter((candidate) => candidate.match);
+    const unscored = candidates.length - scored.length;
+    if (unscored > 0) {
+      items.push(`${unscored} of ${candidates.length} candidates have no fit score yet. Score them against a job from their profile.`);
+    }
+    const gaps = scored.reduce<Record<string, number>>((acc, candidate) => {
+      candidate.match?.missing.forEach((skill) => {
+        acc[skill] = (acc[skill] ?? 0) + 1;
+      });
+      return acc;
+    }, {});
+    const topGap = Object.entries(gaps).sort((a, b) => b[1] - a[1])[0];
+    if (topGap) {
+      items.push(`Most common skill gap: ${topGap[0]}, missing for ${topGap[1]} of ${scored.length} scored candidates.`);
+    }
+    const waiting = candidates.filter((candidate) => candidate.status === "Shortlisted").length;
+    if (waiting > 0) {
+      items.push(`${waiting} shortlisted candidate${waiting === 1 ? " is" : "s are"} waiting for an interview decision.`);
+    }
+    if (skillMix[0]) {
+      items.push(`Most common skill in the pipeline: ${skillMix[0].name} (${skillMix[0].value} of ${candidates.length} candidates).`);
+    }
+    return items;
+  }, [candidates, skillMix]);
 
   if (isChecking) {
     return (
@@ -122,7 +151,7 @@ export default function AnalyticsPage() {
           {[
             { label: "Total candidates", value: stats.total, accent: "cyan" },
             { label: "Shortlisted", value: stats.shortlisted, accent: "violet" },
-            { label: "Avg fit score", value: `${stats.avgFit}%`, accent: "emerald" },
+            { label: "Avg fit score", value: stats.avgFit ?? "—", accent: "emerald" },
             { label: "Interviews", value: stats.interviews, accent: "amber" },
           ].map((card) => (
             <div key={card.label} className="rounded-[1.75rem] border border-white/10 bg-white/5 p-5 shadow-glow">
@@ -137,10 +166,10 @@ export default function AnalyticsPage() {
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Pipeline momentum</p>
-                <h2 className="mt-2 text-2xl font-semibold text-white">Weekly conversion trend</h2>
+                <h2 className="mt-2 text-2xl font-semibold text-white">Candidates added, last 7 days</h2>
               </div>
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs uppercase tracking-[0.2em] text-emerald-300">
-                +12.4%
+              <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs uppercase tracking-[0.2em] text-cyan-200">
+                {addedThisWeek} this week
               </span>
             </div>
 
@@ -155,7 +184,7 @@ export default function AnalyticsPage() {
                   </defs>
                   <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
                   <XAxis dataKey="name" stroke="#94a3b8" />
-                  <YAxis stroke="#94a3b8" />
+                  <YAxis stroke="#94a3b8" allowDecimals={false} />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "#0f172a",
@@ -163,7 +192,7 @@ export default function AnalyticsPage() {
                       borderRadius: 16,
                     }}
                   />
-                  <Area type="monotone" dataKey="fit" stroke="#7c3aed" fill="url(#fitGlow)" strokeWidth={3} />
+                  <Area type="monotone" dataKey="candidates" stroke="#7c3aed" fill="url(#fitGlow)" strokeWidth={3} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -171,7 +200,7 @@ export default function AnalyticsPage() {
 
           <div className="rounded-[2rem] border border-white/10 bg-surface2 p-6 shadow-glow">
             <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Candidate mix</p>
-            <h2 className="mt-2 text-2xl font-semibold text-white">Interview stages</h2>
+            <h2 className="mt-2 text-2xl font-semibold text-white">Candidate status</h2>
             <div className="mt-6 h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -228,22 +257,20 @@ export default function AnalyticsPage() {
           </div>
 
           <div className="rounded-[2rem] border border-white/10 bg-surface2 p-6 shadow-glow">
-            <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Recruiter note</p>
+            <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">From your data</p>
             <h2 className="mt-2 text-2xl font-semibold text-white">Focus this week</h2>
             <div className="mt-6 space-y-4">
-              {[
-                "Prioritize Python-heavy ML applicants with deployment experience.",
-                "Keep a balanced shortlist across product and platform engineering roles.",
-                "Push final-round interviews for candidates with strong system design and stakeholder communication.",
-              ].map((item) => (
-                <div key={item} className="rounded-[1.25rem] border border-white/10 bg-white/5 p-4 text-sm text-slate-200">
-                  {item}
+              {focus.length === 0 ? (
+                <div className="rounded-[1.25rem] border border-dashed border-white/10 p-4 text-sm text-slate-400">
+                  Nothing to flag yet. Upload and score candidates to see focus points.
                 </div>
-              ))}
-            </div>
-            <div className="mt-6 rounded-[1.5rem] border border-violet-500/30 bg-violet-500/10 p-4">
-              <p className="text-xs uppercase tracking-[0.25em] text-violet-200">Recommendation</p>
-              <p className="mt-2 text-lg font-semibold text-white">Expand the shortlist for AI product and cloud engineering roles.</p>
+              ) : (
+                focus.map((item) => (
+                  <div key={item} className="rounded-[1.25rem] border border-white/10 bg-white/5 p-4 text-sm text-slate-200">
+                    {item}
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

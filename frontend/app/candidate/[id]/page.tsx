@@ -2,13 +2,31 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CandidateRecord, getCandidateById, toggleCandidateSaved, updateCandidateRecord } from "../../../lib/candidates";
+import Link from "next/link";
+import {
+  CandidateRecord,
+  getCandidateById,
+  isSampleCandidate,
+  scoreCandidate,
+  toggleCandidateSaved,
+  updateCandidateRecord,
+} from "../../../lib/candidates";
+
+const FIELD =
+  "w-full rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-400";
 
 export default function CandidateDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter();
   const [candidate, setCandidate] = useState<CandidateRecord | null>(null);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState("Shortlisted");
+  const [showScoreForm, setShowScoreForm] = useState(false);
+  const [jobTitle, setJobTitle] = useState("");
+  const [jobDescription, setJobDescription] = useState("");
+  const [requiredSkills, setRequiredSkills] = useState("");
+  const [minimumYears, setMinimumYears] = useState(0);
+  const [isScoring, setIsScoring] = useState(false);
+  const [scoreError, setScoreError] = useState("");
 
   useEffect(() => {
     const auth = window.localStorage.getItem("intellihire_auth");
@@ -42,6 +60,31 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
     setStatus(nextStatus);
   };
 
+  const handleScore = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!candidate) return;
+    if (!jobDescription.trim()) {
+      setScoreError("Paste the job description to score against.");
+      return;
+    }
+    setIsScoring(true);
+    setScoreError("");
+    try {
+      const updated = await scoreCandidate(candidate, {
+        jobTitle: jobTitle.trim() || "Untitled role",
+        jobDescription,
+        requiredSkills,
+        minimumYears,
+      });
+      setCandidate(updated);
+      setShowScoreForm(false);
+    } catch (error) {
+      setScoreError(error instanceof Error ? error.message : "Scoring failed. Is the API running?");
+    } finally {
+      setIsScoring(false);
+    }
+  };
+
   const handleNoteSave = () => {
     if (!candidate) return;
     const updated = updateCandidateRecord({ ...candidate, recruiterNotes: notes, status });
@@ -72,7 +115,14 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm uppercase tracking-[0.35em] text-cyan-300">Profile review</p>
-            <h1 className="mt-3 text-4xl font-semibold">{candidate.name}</h1>
+            <h1 className="mt-3 flex flex-wrap items-center gap-3 text-4xl font-semibold">
+              {candidate.name}
+              {isSampleCandidate(candidate) && (
+                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-medium uppercase tracking-[0.2em] text-amber-200">
+                  Sample profile
+                </span>
+              )}
+            </h1>
           </div>
           <div className="flex flex-wrap gap-3">
             <button
@@ -127,15 +177,17 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
                 </div>
                 <div>
                   <p className="text-sm text-slate-400">Experience</p>
-                  <p className="mt-2 text-xl font-semibold text-white">{candidate.experience} years</p>
+                  <p className="mt-2 text-xl font-semibold text-white">
+                    {candidate.experience ? `${candidate.experience} years` : <span className="text-slate-500">Not stated</span>}
+                  </p>
                 </div>
                 <div>
                   <p className="text-sm text-slate-400">Email</p>
-                  <p className="mt-2 text-xl font-semibold text-white">{candidate.email}</p>
+                  <p className="mt-2 text-xl font-semibold text-white">{candidate.email || <span className="text-slate-500">Not found</span>}</p>
                 </div>
                 <div>
                   <p className="text-sm text-slate-400">Location</p>
-                  <p className="mt-2 text-xl font-semibold text-white">{candidate.location}</p>
+                  <p className="mt-2 text-xl font-semibold text-white">{candidate.location || <span className="text-slate-500">Not found</span>}</p>
                 </div>
                 <div>
                   <p className="text-sm text-slate-400">Interview stage</p>
@@ -143,7 +195,7 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
                 </div>
                 <div>
                   <p className="text-sm text-slate-400">Source</p>
-                  <p className="mt-2 text-xl font-semibold text-white">{candidate.source}</p>
+                  <p className="mt-2 text-xl font-semibold text-white">{isSampleCandidate(candidate) ? "Sample data" : candidate.source}</p>
                 </div>
               </div>
             </section>
@@ -153,12 +205,16 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
               <p className="mt-4 text-slate-200">{candidate.summary}</p>
               <div className="mt-5 grid gap-3 sm:grid-cols-3">
                 <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
-                  <p className="text-xs uppercase tracking-[0.25em] text-slate-500">Strength</p>
-                  <p className="mt-2 text-sm text-white">High technical fit</p>
+                  <p className="text-xs uppercase tracking-[0.25em] text-slate-500">Matched skills</p>
+                  <p className="mt-2 text-sm text-white">
+                    {candidate.match ? candidate.match.matched.join(", ") || "None" : <span className="text-slate-500">Not scored</span>}
+                  </p>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
                   <p className="text-xs uppercase tracking-[0.25em] text-slate-500">Fit signal</p>
-                  <p className="mt-2 text-sm text-white">87% match</p>
+                  <p className="mt-2 text-sm text-white">
+                    {candidate.match ? candidate.match.recommendation : <span className="text-slate-500">Not scored</span>}
+                  </p>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
                   <p className="text-xs uppercase tracking-[0.25em] text-slate-500">Hiring note</p>
@@ -170,22 +226,96 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
             <section id="resume-panel" className="rounded-[2rem] border border-white/10 bg-white/5 p-6 shadow-glow">
               <p className="text-xs uppercase tracking-[0.35em] text-slate-500">Resume text</p>
               <div className="mt-4 rounded-3xl border border-white/10 bg-slate-950/50 p-5 text-sm leading-7 text-slate-200 whitespace-pre-wrap">
-                {candidate.resumeText}
+                {candidate.resumeText || <span className="text-slate-500">No readable resume text was extracted.</span>}
               </div>
             </section>
           </div>
 
           <div className="space-y-6">
             <section className="rounded-[2rem] border border-white/10 bg-surface2 p-6 shadow-glow">
-              <p className="text-xs uppercase tracking-[0.35em] text-cyan-300">AI score</p>
-              <div className="mt-4 flex items-end gap-3">
-                <span className="text-5xl font-semibold text-white">94</span>
-                <span className="pb-2 text-sm text-slate-400">/ 100</span>
-              </div>
-              <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-slate-800">
-                <div className="h-full w-[94%] rounded-full bg-gradient-to-r from-accent to-cyan-400" />
-              </div>
-              <p className="mt-4 text-sm text-slate-300">Strong alignment with role requirements, especially Python, data systems, and product execution.</p>
+              <p className="text-xs uppercase tracking-[0.35em] text-cyan-300">Fit score</p>
+              {candidate.match ? (
+                <>
+                  <div className="mt-4 flex items-end gap-3">
+                    <span className="text-5xl font-semibold tabular-nums text-white">{candidate.match.score}</span>
+                    <span className="pb-2 text-sm text-slate-400">/ 100</span>
+                  </div>
+                  <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-accent to-cyan-400"
+                      style={{ width: `${Math.min(100, candidate.match.score)}%` }}
+                    />
+                  </div>
+                  <p className="mt-4 text-sm text-slate-300">
+                    {candidate.match.recommendation} for <span className="text-white">{candidate.match.jobTitle}</span>.
+                    {candidate.match.missing.length > 0 && <> Missing: {candidate.match.missing.join(", ")}.</>}
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500">Scored {new Date(candidate.match.scoredAt).toLocaleString()}</p>
+                </>
+              ) : (
+                <p className="mt-4 text-sm text-slate-400">Not scored yet. A fit score only means something against a specific job.</p>
+              )}
+
+              {showScoreForm ? (
+                <form onSubmit={handleScore} className="mt-5 space-y-3">
+                  <input value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="Job title" className={FIELD} />
+                  <textarea
+                    value={jobDescription}
+                    onChange={(e) => setJobDescription(e.target.value)}
+                    rows={5}
+                    maxLength={20000}
+                    placeholder="Paste the job description"
+                    className={FIELD}
+                  />
+                  <input
+                    value={requiredSkills}
+                    onChange={(e) => setRequiredSkills(e.target.value)}
+                    placeholder="Required skills, comma-separated (optional)"
+                    className={FIELD}
+                  />
+                  <label className="flex items-center justify-between gap-3 text-sm text-slate-300">
+                    Minimum years
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={minimumYears}
+                      onChange={(e) => setMinimumYears(Number(e.target.value) || 0)}
+                      className="w-24 rounded-2xl border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"
+                    />
+                  </label>
+                  {scoreError && <p className="text-sm text-rose-300">{scoreError}</p>}
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={isScoring}
+                      className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-violet-500 disabled:opacity-60"
+                    >
+                      {isScoring ? "Scoring..." : "Score"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowScoreForm(false)}
+                      className="rounded-full border border-white/10 px-4 py-2 text-sm text-slate-300 hover:bg-white/10"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="mt-5 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowScoreForm(true)}
+                    className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-violet-500"
+                  >
+                    {candidate.match ? "Re-score against a job" : "Score against a job"}
+                  </button>
+                  <Link href="/dashboard/match" className="text-sm text-cyan-300 hover:text-cyan-200">
+                    Full breakdown in Match Studio
+                  </Link>
+                </div>
+              )}
             </section>
 
             <section className="rounded-[2rem] border border-white/10 bg-white/5 p-6 shadow-glow">

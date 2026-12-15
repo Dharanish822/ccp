@@ -10,6 +10,7 @@ export default function UploadPage() {
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0] ?? null;
@@ -19,6 +20,7 @@ export default function UploadPage() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!file) {
+      setIsError(true);
       setMessage("Please select a resume file first.");
       return;
     }
@@ -26,10 +28,12 @@ export default function UploadPage() {
     setIsUploading(true);
     try {
       const candidate = await createCandidateFromUpload(file);
+      setIsError(false);
       setMessage(`Resume parsed successfully for ${candidate.name}.`);
       setTimeout(() => router.push(`/candidate/${candidate.id}`), 600);
     } catch (error) {
-      setMessage("Upload failed. Please try another file.");
+      setIsError(true);
+      setMessage(error instanceof Error ? error.message : "Upload failed. Please try another file.");
     } finally {
       setIsUploading(false);
     }
@@ -64,7 +68,11 @@ export default function UploadPage() {
         </form>
 
         {message && (
-          <div className="mt-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+          <div
+            className={`mt-6 rounded-2xl border p-4 text-sm ${
+              isError ? "border-rose-500/30 bg-rose-500/10 text-rose-200" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+            }`}
+          >
             {message}
           </div>
         )}

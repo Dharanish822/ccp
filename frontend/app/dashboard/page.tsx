@@ -4,7 +4,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { getCandidates, CandidateRecord, getCandidateInsights } from "../../lib/candidates";
+import { getCandidates, CandidateRecord, compareByFit, getCandidateInsights, isSampleCandidate } from "../../lib/candidates";
 import FairnessScanner from "../../components/FairnessScanner";
 
 export default function DashboardPage() {
@@ -31,16 +31,14 @@ export default function DashboardPage() {
 
   const savedCandidates = useMemo(() => candidates.filter((candidate) => candidate.isSaved !== false), [candidates]);
   const pipelineInsights = useMemo(() => getCandidateInsights(candidates), [candidates]);
+  const topScored = useMemo(() => [...candidates].filter((candidate) => candidate.match).sort(compareByFit)[0], [candidates]);
 
   const visibleCandidates = useMemo(() => {
-    const sorted = [...savedCandidates].sort((a, b) => {
-      const matchA = Math.max(78, Math.min(98, 85 + a.experience * 2));
-      const matchB = Math.max(78, Math.min(98, 85 + b.experience * 2));
-      return matchB - matchA;
-    });
+    const sorted = [...savedCandidates].sort(compareByFit);
 
     if (viewFilter === "top") {
-      return sorted.slice(0, 4);
+      // Only candidates with a real fit score can be "top fit".
+      return sorted.filter((candidate) => candidate.match).slice(0, 4);
     }
 
     if (viewFilter === "new") {
@@ -100,9 +98,9 @@ export default function DashboardPage() {
           <div className="grid gap-6 sm:grid-cols-2">
             {[
               { label: "Total Candidates", value: candidates.length },
-              { label: "Active Jobs", value: 12 },
-              { label: "Screened Resumes", value: candidates.length + 8 },
-              { label: "Avg. Match", value: "89%" },
+              { label: "Uploaded Resumes", value: candidates.filter((candidate) => !isSampleCandidate(candidate)).length },
+              { label: "Scored vs a job", value: pipelineInsights.scoredCount },
+              { label: "Avg. Fit Score", value: pipelineInsights.avgFit ?? "—" },
             ].map((metric) => (
               <motion.div whileHover={{ y: -4 }} key={metric.label} className="rounded-[1.75rem] border border-white/10 bg-white/5 p-6 shadow-glow">
                 <p className="text-sm uppercase tracking-[0.3em] text-slate-400">{metric.label}</p>
@@ -114,9 +112,20 @@ export default function DashboardPage() {
             <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Screening activity</p>
             <div className="mt-6 space-y-5">
               <div className="rounded-3xl bg-white/5 p-5">
-                <p className="text-sm text-slate-300">Most recent high-match candidate</p>
-                <p className="mt-3 text-xl font-semibold text-white">{candidates[0]?.name ?? "Avery Thompson"} — {candidates[0] ? 94 : 94}%</p>
-                <p className="mt-2 text-slate-400">Strong fit for machine learning engineer role with Python and cloud experience.</p>
+                <p className="text-sm text-slate-300">Highest-scoring candidate</p>
+                {topScored?.match ? (
+                  <>
+                    <Link href={`/candidate/${topScored.id}`} className="mt-3 block text-xl font-semibold text-white hover:text-cyan-200">
+                      {topScored.name} — {topScored.match.score}
+                    </Link>
+                    <p className="mt-2 text-slate-400">
+                      {topScored.match.recommendation} for {topScored.match.jobTitle}
+                      {topScored.match.matched.length > 0 && `, matching ${topScored.match.matched.slice(0, 3).join(", ")}`}.
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-3 text-slate-400">No candidates scored yet. Open a profile and score it against a job.</p>
+                )}
               </div>
               <div className="rounded-3xl bg-white/5 p-5">
                 <p className="text-sm text-slate-300">Saved pipeline</p>
@@ -165,7 +174,10 @@ export default function DashboardPage() {
             </div>
             <div className="rounded-[1.25rem] border border-white/10 bg-slate-950/40 p-4">
               <p className="text-xs uppercase tracking-[0.25em] text-slate-400">Avg. fit score</p>
-              <p className="mt-3 text-3xl font-semibold text-white">{pipelineInsights.avgFit}%</p>
+              <p className="mt-3 text-3xl font-semibold text-white">{pipelineInsights.avgFit ?? "—"}</p>
+              <p className="mt-1 text-xs text-slate-500">
+                {pipelineInsights.scoredCount ? `across ${pipelineInsights.scoredCount} scored` : "nothing scored yet"}
+              </p>
             </div>
             <div className="rounded-[1.25rem] border border-white/10 bg-slate-950/40 p-4">
               <p className="text-xs uppercase tracking-[0.25em] text-slate-400">Core skills</p>
@@ -176,7 +188,9 @@ export default function DashboardPage() {
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {visibleCandidates.length === 0 ? (
               <div className="rounded-[1.5rem] border border-dashed border-white/10 bg-slate-950/30 p-6 text-slate-300 md:col-span-2 xl:col-span-3">
-                No candidates match this filter yet. Upload a resume to populate your shortlist.
+                {viewFilter === "top"
+                  ? "No candidates have a fit score yet. Open a profile and score it against a job."
+                  : "No candidates match this filter yet. Upload a resume to populate your shortlist."}
               </div>
             ) : (
               visibleCandidates.map((candidate) => (
@@ -186,7 +200,14 @@ export default function DashboardPage() {
                       <p className="text-lg font-semibold text-white">{candidate.name}</p>
                       <p className="text-sm text-slate-400">{candidate.role}</p>
                     </div>
-                    <span className="rounded-full bg-cyan-500/10 px-2 py-1 text-xs text-cyan-200">{candidate.experience}y</span>
+                    <div className="flex items-center gap-2">
+                      {isSampleCandidate(candidate) && (
+                        <span className="rounded-full bg-amber-400/10 px-2 py-1 text-[10px] uppercase tracking-[0.15em] text-amber-200">Sample</span>
+                      )}
+                      <span className="rounded-full bg-cyan-500/10 px-2 py-1 text-xs text-cyan-200" title="Fit score">
+                        {candidate.match ? candidate.match.score : "Not scored"}
+                      </span>
+                    </div>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
                     {candidate.skills.slice(0, 3).map((skill) => (

@@ -1,4 +1,15 @@
 import { API_BASE } from "./api";
+import { matchResume, MatchInput } from "./match";
+
+/** A real fit score from the matching engine, saved when a recruiter scores a candidate against a job. */
+export type CandidateMatch = {
+  score: number;
+  recommendation: string;
+  jobTitle: string;
+  matched: string[];
+  missing: string[];
+  scoredAt: string;
+};
 
 export type CandidateRecord = {
   id: string;
@@ -15,11 +26,17 @@ export type CandidateRecord = {
   interviewStage?: string;
   recruiterNotes?: string;
   status?: string;
+  match?: CandidateMatch;
   createdAt: string;
   updatedAt: string;
 };
 
 const STORAGE_KEY = "intellihire_candidates";
+export const SAMPLE_SOURCE = "demo-seed";
+
+export function isSampleCandidate(candidate: CandidateRecord) {
+  return candidate.source === SAMPLE_SOURCE;
+}
 
 const demoCandidates: CandidateRecord[] = [
   {
@@ -30,10 +47,14 @@ const demoCandidates: CandidateRecord[] = [
     experience: 6,
     role: "Senior ML Engineer",
     skills: ["Python", "Machine Learning", "SQL", "AWS"],
-    summary:
-      "Strong ML platform engineer with proven success shipping production recommendations and model monitoring workflows.",
-    resumeText:
-      "Avery Thompson leads ML product experimentation, builds predictive ranking pipelines, and deploys monitoring systems for high-volume customer experiences.",
+    summary: "Skills found: Python, Machine Learning, SQL, AWS. 6 years of experience mentioned.",
+    resumeText: [
+      "Avery Thompson",
+      "Senior ML Engineer, 6 years of experience",
+      "Built machine learning ranking pipelines in Python serving product recommendations.",
+      "Wrote SQL feature pipelines and model monitoring dashboards.",
+      "Deployed and monitored models on AWS.",
+    ].join("\n"),
     source: "demo-seed",
     isSaved: true,
     interviewStage: "Final round",
@@ -50,10 +71,13 @@ const demoCandidates: CandidateRecord[] = [
     experience: 5,
     role: "Full Stack Engineer",
     skills: ["React", "Node.js", "TypeScript", "PostgreSQL"],
-    summary:
-      "Full-stack engineer with experience building scalable SaaS workflows, dashboards, and service integrations.",
-    resumeText:
-      "Priya delivered end-to-end product features using React, Node.js, TypeScript, and Postgres in customer-facing workflow applications.",
+    summary: "Skills found: React, Node.js, TypeScript, PostgreSQL. 5 years of experience mentioned.",
+    resumeText: [
+      "Priya Shah",
+      "Full Stack Engineer, 5 years of experience",
+      "Delivered customer-facing workflow features with React and TypeScript.",
+      "Built Node.js services backed by PostgreSQL.",
+    ].join("\n"),
     source: "demo-seed",
     isSaved: false,
     interviewStage: "Screening",
@@ -71,6 +95,15 @@ function isLikelyBinaryText(value: string) {
   const printableRatio = (value.replace(/[\r\n\t\x20-\x7E]/g, "").length || 1) / Math.max(value.length, 1);
 
   return suspiciousChars > 0 || printableRatio > 0.35;
+}
+
+/** Factual summary of what was found in the resume. No judgement: scoring happens against a job. */
+function describeCandidate(skills: string[], experience: number) {
+  const parts = [
+    skills.length ? `Skills found: ${skills.slice(0, 5).join(", ")}.` : "No listed skills detected.",
+    experience ? `${experience} years of experience mentioned.` : "Years of experience not stated.",
+  ];
+  return parts.join(" ");
 }
 
 function generateCandidateFromText(file: File, text: string): CandidateRecord {
@@ -94,31 +127,27 @@ function generateCandidateFromText(file: File, text: string): CandidateRecord {
   ];
 
   const skills = keywords.filter((keyword) => normalizedText.toLowerCase().includes(keyword));
-  const experience = experienceMatch ? Number(experienceMatch[1]) : 2;
+  const experience = experienceMatch ? Number(experienceMatch[1]) : 0;
+  // A keyword guess, not a parsed fact: anything without a clear signal stays unknown.
   const role =
     /react|node|javascript|typescript/i.test(normalizedText)
       ? "Full Stack Engineer"
-      : /python|ml|machine learning|ai/i.test(normalizedText)
+      : /python|machine learning/i.test(normalizedText)
         ? "ML Engineer"
-        : "Product Analyst";
+        : "Role not detected";
 
-  const summary =
-    skills.length > 0
-      ? `Candidate demonstrates strong cross-functional experience in ${skills.slice(0, 3).join(", ")}.`
-      : "Candidate profile shows strong technical and business alignment for the role.";
-
-  const readableText = normalizedText || `Uploaded file: ${file.name}. This document was detected as a binary resume format and is summarized in the candidate profile instead of showing raw file bytes.`;
+  const summary = describeCandidate(skills, experience);
 
   return {
     id: `cand-${Date.now()}`,
     name,
-    email: emailMatch?.[0] ?? `${name.toLowerCase().replace(/\s+/g, ".")}@example.com`,
-    location: "Remote / Open",
+    email: emailMatch?.[0] ?? "",
+    location: "",
     experience,
     role,
-    skills: skills.length ? [...new Set(skills.map((skill) => skill.replace(/\b\w/g, (ch) => ch.toUpperCase())))] : ["Communication", "Problem Solving"],
+    skills: [...new Set(skills.map((skill) => skill.replace(/\b\w/g, (ch) => ch.toUpperCase())))],
     summary,
-    resumeText: readableText,
+    resumeText: normalizedText,
     source: file.name,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -184,16 +213,50 @@ export function getCandidateInsights(candidates: CandidateRecord[]) {
   const topSkills = Array.from(
     new Set(candidates.flatMap((candidate) => candidate.skills)),
   ).slice(0, 6);
-  const avgFit = candidates.length
-    ? Math.round(candidates.reduce((sum, candidate) => sum + Math.max(78, Math.min(98, 85 + candidate.experience * 2)), 0) / candidates.length)
-    : 0;
+  const scored = candidates.filter((candidate) => candidate.match);
+  // null when nothing has been scored yet: never invent an average.
+  const avgFit = scored.length
+    ? Math.round(scored.reduce((sum, candidate) => sum + (candidate.match?.score ?? 0), 0) / scored.length)
+    : null;
 
   return {
     shortlisted,
     avgExperience,
     avgFit,
+    scoredCount: scored.length,
     topSkills,
   };
+}
+
+/** Sort key: real fit score, unscored candidates last (most recently updated first). */
+export function compareByFit(a: CandidateRecord, b: CandidateRecord) {
+  const scoreA = a.match?.score ?? -1;
+  const scoreB = b.match?.score ?? -1;
+  if (scoreA !== scoreB) return scoreB - scoreA;
+  return b.updatedAt.localeCompare(a.updatedAt);
+}
+
+/** Score a saved candidate's resume against a job with the real matching engine and store the result. */
+export async function scoreCandidate(
+  candidate: CandidateRecord,
+  job: Omit<MatchInput, "file"> & { jobTitle: string },
+) {
+  if (!candidate.resumeText.trim()) {
+    throw new Error("This candidate has no resume text to score.");
+  }
+  const file = new File([candidate.resumeText], `${candidate.id}.txt`, { type: "text/plain" });
+  const result = await matchResume({ ...job, file });
+  return updateCandidateRecord({
+    ...candidate,
+    match: {
+      score: result.overall_score,
+      recommendation: result.recommendation,
+      jobTitle: job.jobTitle,
+      matched: result.matched_skills,
+      missing: result.missing_skills,
+      scoredAt: new Date().toISOString(),
+    },
+  });
 }
 
 export async function createCandidateFromUpload(file: File) {
@@ -221,10 +284,13 @@ export async function createCandidateFromUpload(file: File) {
           location: payload.location || candidate.location,
           experience: Number(payload.experience_years ?? candidate.experience),
           skills: Array.isArray(payload.skills) && payload.skills.length > 0 ? payload.skills : candidate.skills,
-          summary: payload.text ? candidate.summary : `Extracted resume details from ${file.name}.`,
+          summary: describeCandidate(
+            Array.isArray(payload.skills) && payload.skills.length > 0 ? payload.skills : candidate.skills,
+            Number(payload.experience_years ?? candidate.experience),
+          ),
           isSaved: true,
           interviewStage: "Screening",
-          status: "Shortlisted",
+          status: "New",
         });
       }
     }
@@ -232,22 +298,12 @@ export async function createCandidateFromUpload(file: File) {
     // fall back to local parsing if the backend is unavailable
   }
 
-  let text = "";
-
-  try {
-    if (extension === "txt") {
-      text = await file.text();
-    } else if (extension === "pdf") {
-      text = `Uploaded file: ${file.name}. PDF extraction is handled by the backend when the API is available.`;
-    } else if (extension === "doc" || extension === "docx") {
-      text = `Uploaded file: ${file.name}. Word resume detected and normalized into a structured candidate profile.`;
-    } else {
-      text = await file.text().catch(() => `Uploaded file: ${file.name}. Resume format detected and converted into a structured candidate summary.`);
-    }
-  } catch {
-    text = `Uploaded file: ${file.name}. Resume content was normalized into a structured candidate summary for review.`;
+  // The parser API was unreachable or rejected the file. Plain text can still be read here;
+  // PDF and Word files cannot, so fail instead of inventing a profile.
+  if (extension !== "txt") {
+    throw new Error("The resume parser could not read this file. Check that the API is running, or upload a .txt resume.");
   }
-
+  const text = await file.text();
   const candidate = generateCandidateFromText(file, text);
-  return addCandidate({ ...candidate, isSaved: true, interviewStage: "Screening", status: "Shortlisted" });
+  return addCandidate({ ...candidate, isSaved: true, interviewStage: "Screening", status: "New" });
 }
