@@ -84,19 +84,21 @@ def blind_resume(text: str, name: str | None = None, location: str | None = None
 # Word lists draw on Gaucher, Friesen & Kay (2011) on gender-coded job ads and
 # common age-discrimination guidance. Each flag carries a neutral alternative.
 
-_BIAS_RULES: list[tuple[str, str, str, str]] = [
+_BIAS_RULES: list[tuple[str, str, str, str | dict[str, str]]] = [
     # (category, regex, why, suggestion)
     ("gendered", r"\b(he|his|him)\b(?=\s+(?:will|must|should|is|has|can))", "Assumes the hire is a man.", "they / the candidate"),
     ("gendered", r"\b(she|her)\b(?=\s+(?:will|must|should|is|has|can))", "Assumes the hire is a woman.", "they / the candidate"),
-    ("gendered", r"\b(salesman|chairman|foreman|manpower|guys)\b", "Gendered noun.", "salesperson / chair / supervisor / workforce / team"),
+    ("gendered", r"\b(salesman|chairman|foreman|manpower|guys)\b", "Gendered noun.", {"salesman": "salesperson", "chairman": "chair", "foreman": "supervisor", "manpower": "workforce", "guys": "team / everyone"}),
     ("masculine-coded", r"\b(rock ?stars?|ninjas?|gurus?|superstars?|crush(?:ing)?|dominat\w*|aggressive\w*|fearless)\b", "Masculine-coded hype words reduce applications from women.", "skilled / expert / high-impact"),
     ("masculine-coded", r"\b(work hard,? play hard|hustle)\b", "Signals an always-on culture that excludes caregivers.", "describe the actual working hours and expectations"),
     ("age", r"\b(young|youthful|recent grad(?:uate)?s?|digital natives?|fresh (?:graduate|blood)|energetic)\b", "Age-coded language can be discriminatory.", "early-career / motivated / comfortable with modern tools"),
     ("age", r"\b(?:max(?:imum)?|no more than|under)\s+\d+\s+years? (?:of )?experience\b", "Experience caps can screen out older candidates.", "state the skills needed instead of a cap"),
     ("ability", r"\b(must be able to (?:stand|walk|lift|see|hear)[^.]*)", "Physical requirement: keep only if essential to the role.", "describe the task, not the body function"),
-    ("culture", r"\b(native (?:english )?speaker|culture fit|clean[- ]shaven)\b", "Can screen out people by origin or religion.", "fluent in English / values alignment"),
+    ("culture", r"\b(native (?:english )?speaker|culture fit|clean[- ]shaven)\b", "Can screen out people by origin or religion.",
+     {"native": "fluent in English", "culture fit": "values alignment (name the values)", "clean": "remove unless required for safety"}),
 ]
 _COMPILED_BIAS = [(c, re.compile(p, re.IGNORECASE), why, s) for c, p, why, s in _BIAS_RULES]
+BIAS_CATEGORIES = list(dict.fromkeys(category for category, *_ in _BIAS_RULES))
 
 
 def job_description_bias(text: str) -> dict[str, Any]:
@@ -109,7 +111,13 @@ def job_description_bias(text: str) -> dict[str, Any]:
             if key in seen:
                 continue
             seen.add(key)
-            flags.append({"category": category, "phrase": phrase, "why": why, "suggestion": suggestion})
+            if isinstance(suggestion, dict):
+                # Per-phrase suggestion: match on the first key the phrase starts with.
+                lowered = phrase.lower()
+                hint = next((v for k, v in suggestion.items() if lowered.startswith(k)), "use neutral wording")
+            else:
+                hint = suggestion
+            flags.append({"category": category, "phrase": phrase, "why": why, "suggestion": hint})
     # Score: 100 means no flags; each distinct flag costs 12 points.
     score = max(0, 100 - 12 * len(flags))
     if not text.strip():
@@ -120,4 +128,5 @@ def job_description_bias(text: str) -> dict[str, Any]:
         risk = "medium"
     else:
         risk = "high"
-    return {"inclusivity_score": score, "risk": risk, "flags": flags}
+    categories = {category: sum(1 for f in flags if f["category"] == category) for category in BIAS_CATEGORIES}
+    return {"inclusivity_score": score, "risk": risk, "flags": flags, "categories": categories}

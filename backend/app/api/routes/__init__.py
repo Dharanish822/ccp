@@ -1,1 +1,1 @@
-from . import auth, candidates, jobs, resumes, screening, search
+from . import auth, candidates, fairness, jobs, resumes, screening, search
