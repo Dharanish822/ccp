@@ -1,3 +1,5 @@
+import { API_BASE } from "./api";
+
 export type BiasFlag = { category: string; phrase: string; why: string; suggestion: string };
 
 export type MatchResult = {
@@ -23,7 +25,6 @@ export type MatchInput = {
 };
 
 export async function matchResume(input: MatchInput): Promise<MatchResult> {
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
   const form = new FormData();
   form.append("file", input.file);
   form.append("job_description", input.jobDescription);
@@ -31,7 +32,7 @@ export async function matchResume(input: MatchInput): Promise<MatchResult> {
   if (input.preferredSkills?.trim()) form.append("preferred_skills", input.preferredSkills);
   form.append("minimum_years", String(input.minimumYears ?? 0));
 
-  const response = await fetch(`${apiBase}/api/resumes/match`, { method: "POST", body: form });
+  const response = await fetch(`${API_BASE}/api/resumes/match`, { method: "POST", body: form });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new Error(body?.detail && typeof body.detail === "string" ? body.detail : `Match failed (${response.status})`);

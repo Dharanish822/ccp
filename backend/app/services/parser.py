@@ -20,7 +20,9 @@ _SKILL_PATTERNS = {
     skill: re.compile(rf"(?<![\w+#]){re.escape(skill)}(?![\w+#])", re.IGNORECASE) for skill in SKILL_KEYWORDS
 }
 
-EMAIL_PATTERN = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
+# Bounded repeats (RFC 5321 caps the local part at 64 chars): an unbounded "+" here makes
+# search() quadratic on long tokens, so one crafted upload could stall the server for hours.
+EMAIL_PATTERN = re.compile(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63}){1,8}")
 PHONE_PATTERN = re.compile(r"\+?\d[\d\s().-]{7,}\d")
 
 def extract_text_from_path(path: str) -> str:
@@ -36,7 +38,12 @@ def extract_text_from_path(path: str) -> str:
 def clean_text(text: str) -> str:
     return " ".join(text.split())
 
+# A long resume is ~20k characters. Analysing more only costs CPU (an upload can be 5 MB).
+MAX_RESUME_CHARS = 100_000
+MAX_NAME_CHARS = 80
+
 def parse_resume_text(text: str) -> dict[str, Any]:
+    text = text[:MAX_RESUME_CHARS]
     cleaned = clean_text(text)
     email = EMAIL_PATTERN.search(cleaned)
     phone = PHONE_PATTERN.search(cleaned)
@@ -45,6 +52,8 @@ def parse_resume_text(text: str) -> dict[str, Any]:
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if lines:
         name = lines[0] if "resume" not in lines[0].lower() else lines[1] if len(lines) > 1 else None
+    if name and len(name) > MAX_NAME_CHARS:
+        name = None  # a long first line is a sentence or header, not a name
     experience_years = extract_experience(cleaned)
     location = extract_location(cleaned)
     return {
@@ -66,7 +75,9 @@ def skill_pattern(skill: str) -> re.Pattern:
     return _SKILL_PATTERNS.get(key) or re.compile(rf"(?<![\w+#]){re.escape(key)}(?![\w+#])", re.IGNORECASE)
 
 def extract_experience(text: str) -> int:
-    matches = re.findall(r"(\d+)\+?\s+years", text, flags=re.IGNORECASE)
+    # (?<!\d) and the 2-digit cap keep this linear: an unbounded \d+ re-scans every digit run
+    # from each position, which a long run of digits turns into hours of CPU.
+    matches = re.findall(r"(?<!\d)(\d{1,2})\+?\s+years", text, flags=re.IGNORECASE)
     if matches:
         return max(int(value) for value in matches)
     year_ranges = re.findall(r"(20\d{2})\s*[-–to]{1,3}\s*(20\d{2})", text)

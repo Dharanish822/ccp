@@ -1,3 +1,5 @@
+import { API_BASE } from "./api";
+
 export type CandidateRecord = {
   id: string;
   name: string;
@@ -198,12 +200,11 @@ export async function createCandidateFromUpload(file: File) {
   const extension = file.name.split(".").pop()?.toLowerCase();
 
   try {
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
     if (extension === "pdf" || extension === "txt" || extension === "doc" || extension === "docx") {
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch(`${apiBase}/api/resumes/parse`, {
+      const response = await fetch(`${API_BASE}/api/resumes/parse`, {
         method: "POST",
         body: formData,
       });

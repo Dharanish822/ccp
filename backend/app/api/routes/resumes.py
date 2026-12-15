@@ -2,6 +2,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.database import get_db
@@ -43,7 +44,8 @@ async def _parse_upload(file: UploadFile) -> dict:
     temp_path = temp_dir / f"{uuid.uuid4().hex}{suffix}"
     temp_path.write_bytes(contents)
     try:
-        return parse_resume_text(extract_text_from_path(str(temp_path)))
+        # PDF/DOCX parsing is CPU-bound: keep it off the event loop so other requests still get served.
+        return await run_in_threadpool(lambda: parse_resume_text(extract_text_from_path(str(temp_path))))
     except Exception:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Could not read this resume file")
     finally:
@@ -90,6 +92,19 @@ async def match_resume(
     if len(job_description) > MAX_JOB_DESCRIPTION_CHARS:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Job description is too long")
     parsed = await _parse_upload(file)
+    return await run_in_threadpool(
+        _build_match, parsed, job_description, required_skills, preferred_skills, minimum_years, education
+    )
+
+
+def _build_match(
+    parsed: dict,
+    job_description: str,
+    required_skills: str | None,
+    preferred_skills: str | None,
+    minimum_years: int,
+    education: str | None,
+) -> dict:
     required = _split_skills(required_skills) or find_skills(job_description)
     preferred = _split_skills(preferred_skills)
     inputs = dict(
