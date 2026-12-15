@@ -48,12 +48,9 @@ def parse_resume_text(text: str) -> dict[str, Any]:
     email = EMAIL_PATTERN.search(cleaned)
     phone = PHONE_PATTERN.search(cleaned)
     skills = find_skills(cleaned)
-    name = None
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if lines:
-        name = lines[0] if "resume" not in lines[0].lower() else lines[1] if len(lines) > 1 else None
-    if name and len(name) > MAX_NAME_CHARS:
-        name = None  # a long first line is a sentence or header, not a name
+    # The name is usually one of the first lines; skip headings, sentences and contact lines.
+    name = next((line for line in lines[:3] if looks_like_name(line)), None)
     experience_years = extract_experience(cleaned)
     location = extract_location(cleaned)
     return {
@@ -66,6 +63,18 @@ def parse_resume_text(text: str) -> dict[str, Any]:
         "experience_years": experience_years,
         "raw_lines": lines,
     }
+
+_HEADING_WORDS = {"resume", "résumé", "cv", "curriculum", "vitae", "profile", "summary", "contact"}
+
+def looks_like_name(line: str) -> bool:
+    """A name is a few words with no sentence punctuation, digits or email/link characters."""
+    words = line.split()
+    return (
+        0 < len(words) <= 5
+        and len(line) <= MAX_NAME_CHARS
+        and not re.search(r"[.!?:;@/|\d]", line)
+        and not _HEADING_WORDS.intersection(word.lower() for word in words)
+    )
 
 def find_skills(text: str) -> list[str]:
     return normalize_skill_list(skill for skill, pattern in _SKILL_PATTERNS.items() if pattern.search(text))
@@ -94,6 +103,8 @@ def extract_location(text: str) -> str | None:
     return None
 
 async def analyze_resume(db: AsyncSession, resume_id: str, file_path: str, organization_id: str) -> dict[str, Any]:
+    from app.services.candidate_profile import describe_candidate, guess_role
+
     text = extract_text_from_path(file_path)
     parsed = parse_resume_text(text)
     candidate = await create_candidate(
@@ -105,6 +116,8 @@ async def analyze_resume(db: AsyncSession, resume_id: str, file_path: str, organ
         resume_text=parsed["text"],
         total_experience_years=parsed["experience_years"],
         skills=parsed["skills"],
+        role=guess_role(parsed["text"]),
+        summary=describe_candidate(parsed["skills"], parsed["experience_years"]),
     )
     parsed["candidate_id"] = str(candidate.id)
     await update_resume_status(db, resume_id, "completed", parsed)

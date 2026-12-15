@@ -6,11 +6,11 @@ import Link from "next/link";
 import { useRequireAuth } from "../../../lib/auth";
 import {
   CandidateRecord,
-  getCandidateById,
-  isSampleCandidate,
+  CandidateChanges,
+  CandidateStatus,
+  getCandidate,
   scoreCandidate,
-  toggleCandidateSaved,
-  updateCandidateRecord,
+  updateCandidate,
 } from "../../../lib/candidates";
 
 const FIELD =
@@ -19,7 +19,12 @@ const FIELD =
 export default function CandidateDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter();
   const { user } = useRequireAuth();
-  const [candidate, setCandidate] = useState<CandidateRecord | null>(null);
+  // undefined while loading, null when not found in this organization.
+  const [candidate, setCandidate] = useState<CandidateRecord | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [notesSaved, setNotesSaved] = useState(false);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState("Shortlisted");
   const [showScoreForm, setShowScoreForm] = useState(false);
@@ -32,13 +37,32 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
 
   useEffect(() => {
     if (!user) return;
-    const loaded = getCandidateById(params.id) ?? null;
-    setCandidate(loaded);
-    if (loaded) {
-      setNotes(loaded.recruiterNotes ?? "");
-      setStatus(loaded.status ?? "Shortlisted");
-    }
+    getCandidate(params.id)
+      .then((loaded) => {
+        setCandidate(loaded);
+        if (loaded) {
+          setNotes(loaded.recruiterNotes);
+          setStatus(loaded.status);
+        }
+      })
+      .catch((error) => setLoadError(error instanceof Error ? error.message : "Could not load this candidate."));
   }, [params.id, user]);
+
+  const save = async (changes: CandidateChanges) => {
+    if (!candidate) return null;
+    setIsSaving(true);
+    setActionError("");
+    try {
+      const updated = await updateCandidate(candidate.id, changes);
+      setCandidate(updated);
+      return updated;
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Could not save changes.");
+      return null;
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const handleScrollToResume = () => {
     document.getElementById("resume-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -46,15 +70,16 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
 
   const handleSaveCandidate = () => {
     if (!candidate) return;
-    const next = toggleCandidateSaved(candidate.id);
-    setCandidate(next ?? candidate);
+    void save({ isSaved: !candidate.isSaved });
   };
 
-  const handleStatusChange = (nextStatus: string) => {
+  const handleStatusChange = async (nextStatus: CandidateStatus) => {
     if (!candidate) return;
-    const updated = updateCandidateRecord({ ...candidate, status: nextStatus, interviewStage: nextStatus === "Interview" ? "Final round" : candidate.interviewStage ?? "Screening" });
-    setCandidate(updated);
-    setStatus(nextStatus);
+    const updated = await save({
+      status: nextStatus,
+      interviewStage: nextStatus === "Interview" ? "Final round" : candidate.interviewStage,
+    });
+    if (updated) setStatus(updated.status);
   };
 
   const handleScore = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -67,7 +92,7 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
     setIsScoring(true);
     setScoreError("");
     try {
-      const updated = await scoreCandidate(candidate, {
+      const updated = await scoreCandidate(candidate.id, {
         jobTitle: jobTitle.trim() || "Untitled role",
         jobDescription,
         requiredSkills,
@@ -82,10 +107,12 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
     }
   };
 
-  const handleNoteSave = () => {
-    if (!candidate) return;
-    const updated = updateCandidateRecord({ ...candidate, recruiterNotes: notes, status });
-    setCandidate(updated);
+  const handleNoteSave = async () => {
+    const updated = await save({ recruiterNotes: notes, status: status as CandidateStatus });
+    if (updated) {
+      setNotesSaved(true);
+      window.setTimeout(() => setNotesSaved(false), 2000);
+    }
   };
 
   if (!user) {
@@ -96,12 +123,20 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
     );
   }
 
+  if (candidate === undefined && !loadError) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-surface px-6 py-10 text-white">
+        <div className="rounded-[2rem] border border-white/10 bg-white/5 p-8 text-center shadow-glow">Loading candidate...</div>
+      </main>
+    );
+  }
+
   if (!candidate) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-surface px-6 py-10 text-white">
         <div className="rounded-[2rem] border border-white/10 bg-white/5 p-8 text-center shadow-glow">
           <p className="text-sm uppercase tracking-[0.35em] text-cyan-300">Candidate not found</p>
-          <h1 className="mt-4 text-3xl font-semibold">No record for this profile</h1>
+          <h1 className="mt-4 text-3xl font-semibold">{loadError || "No record for this profile"}</h1>
           <button
             type="button"
             onClick={() => router.push("/dashboard")}
@@ -122,11 +157,6 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
             <p className="text-sm uppercase tracking-[0.35em] text-cyan-300">Profile review</p>
             <h1 className="mt-3 flex flex-wrap items-center gap-3 text-4xl font-semibold">
               {candidate.name}
-              {isSampleCandidate(candidate) && (
-                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-medium uppercase tracking-[0.2em] text-amber-200">
-                  Sample profile
-                </span>
-              )}
             </h1>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -140,12 +170,17 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
             <button
               type="button"
               onClick={handleSaveCandidate}
-              className="inline-flex rounded-full bg-accent px-5 py-3 text-sm font-semibold text-black hover:bg-violet-500"
+              disabled={isSaving}
+              className="inline-flex rounded-full bg-accent px-5 py-3 text-sm font-semibold text-black hover:bg-violet-500 disabled:opacity-60"
             >
               {candidate.isSaved ? "Saved" : "Save candidate"}
             </button>
           </div>
         </div>
+
+        {actionError && (
+          <div className="mb-6 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">{actionError}</div>
+        )}
 
         <div className="mb-6 flex flex-wrap gap-3">
           <button
@@ -158,14 +193,16 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
           <button
             type="button"
             onClick={() => handleStatusChange("Interview")}
-            className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white hover:bg-white/10"
+            disabled={isSaving}
+            className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white hover:bg-white/10 disabled:opacity-60"
           >
             Schedule interview
           </button>
           <button
             type="button"
             onClick={() => handleStatusChange("Shortlisted")}
-            className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white hover:bg-white/10"
+            disabled={isSaving}
+            className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white hover:bg-white/10 disabled:opacity-60"
           >
             Shortlist
           </button>
@@ -200,7 +237,7 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
                 </div>
                 <div>
                   <p className="text-sm text-slate-400">Source</p>
-                  <p className="mt-2 text-xl font-semibold text-white">{isSampleCandidate(candidate) ? "Sample data" : candidate.source}</p>
+                  <p className="mt-2 text-xl font-semibold text-white">{candidate.source || <span className="text-slate-500">Unknown</span>}</p>
                 </div>
               </div>
             </section>
@@ -357,9 +394,10 @@ export default function CandidateDetailPage({ params }: { params: { id: string }
                 <button
                   type="button"
                   onClick={handleNoteSave}
-                  className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-violet-500"
+                  disabled={isSaving}
+                  className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-violet-500 disabled:opacity-60"
                 >
-                  Save note
+                  {isSaving ? "Saving..." : notesSaved ? "Saved ✓" : "Save note"}
                 </button>
               </div>
             </section>

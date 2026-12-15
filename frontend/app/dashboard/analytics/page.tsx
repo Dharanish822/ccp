@@ -17,7 +17,7 @@ import {
   YAxis,
 } from "recharts";
 import { useRequireAuth } from "../../../lib/auth";
-import { CandidateRecord, getCandidateInsights, getCandidates } from "../../../lib/candidates";
+import { CandidateRecord, getCandidateInsights, listCandidates } from "../../../lib/candidates";
 
 const COLORS = ["#7c3aed", "#22d3ee", "#34d399", "#fbbf24", "#f472b6"];
 const STATUSES = ["New", "Shortlisted", "Interview", "Rejected"];
@@ -25,9 +25,13 @@ const STATUSES = ["New", "Shortlisted", "Interview", "Rejected"];
 export default function AnalyticsPage() {
   const { user } = useRequireAuth();
   const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
-    if (user) setCandidates(getCandidates());
+    if (!user) return;
+    listCandidates()
+      .then(setCandidates)
+      .catch((error) => setLoadError(error instanceof Error ? error.message : "Could not load candidates."));
   }, [user]);
 
   const stats = useMemo(() => {
@@ -133,6 +137,10 @@ export default function AnalyticsPage() {
             </Link>
           </div>
         </div>
+
+        {loadError && (
+          <div className="mb-8 rounded-[1.5rem] border border-rose-500/30 bg-rose-500/10 p-5 text-sm text-rose-200">{loadError}</div>
+        )}
 
         <div className="mb-8 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
           {[

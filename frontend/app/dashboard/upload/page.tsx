@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChangeEvent, useState } from "react";
 import { useRequireAuth } from "../../../lib/auth";
-import { createCandidateFromUpload } from "../../../lib/candidates";
+import { uploadCandidate } from "../../../lib/candidates";
 
 export default function UploadPage() {
   const router = useRouter();
@@ -29,7 +29,7 @@ export default function UploadPage() {
 
     setIsUploading(true);
     try {
-      const candidate = await createCandidateFromUpload(file);
+      const candidate = await uploadCandidate(file);
       setIsError(false);
       setMessage(`Resume parsed successfully for ${candidate.name}.`);
       setTimeout(() => router.push(`/candidate/${candidate.id}`), 600);

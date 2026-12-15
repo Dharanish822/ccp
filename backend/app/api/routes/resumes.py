@@ -1,5 +1,4 @@
 import uuid
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
@@ -9,47 +8,14 @@ from app.core.database import get_db
 from app.repositories.resume_repository import create_resume, get_resume
 from app.schemas.resume import ResumeRead, ResumeUploadResponse
 from app.services.insights import blind_resume, job_description_bias, skill_evidence
-from app.services.parser import extract_text_from_path, find_skills, parse_resume_text
+from app.services.parser import find_skills
 from app.services.scoring import score_profile, skill_uplift
+from app.services.upload import SUPPORTED_TYPES, parse_upload
 from app.services.worker import schedule_resume_processing
 
 router = APIRouter()
 
-SUPPORTED_TYPES = {
-    "application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "text/plain",
-    "application/msword",
-}
-SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".doc"}
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_JOB_DESCRIPTION_CHARS = 20_000
-
-
-def _check_supported(file: UploadFile) -> str:
-    suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in SUPPORTED_EXTENSIONS and file.content_type not in SUPPORTED_TYPES:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported file type")
-    return suffix if suffix in SUPPORTED_EXTENSIONS else ".txt"
-
-
-async def _parse_upload(file: UploadFile) -> dict:
-    """Write the upload to a temp file (parsers need a path), parse it, and always clean up."""
-    suffix = _check_supported(file)
-    contents = await file.read(MAX_UPLOAD_BYTES + 1)
-    if len(contents) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Resume must be 5 MB or smaller")
-    temp_dir = Path(__file__).resolve().parents[1] / "uploads" / "tmp"
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    temp_path = temp_dir / f"{uuid.uuid4().hex}{suffix}"
-    temp_path.write_bytes(contents)
-    try:
-        # PDF/DOCX parsing is CPU-bound: keep it off the event loop so other requests still get served.
-        return await run_in_threadpool(lambda: parse_resume_text(extract_text_from_path(str(temp_path))))
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Could not read this resume file")
-    finally:
-        temp_path.unlink(missing_ok=True)
 
 
 def _split_skills(value: str | None) -> list[str]:
@@ -66,7 +32,7 @@ async def upload_resume(file: UploadFile = File(...), db: AsyncSession = Depends
 
 @router.post("/parse")
 async def parse_resume(file: UploadFile = File(...)):
-    parsed = await _parse_upload(file)
+    parsed = await parse_upload(file)
     return {
         "name": parsed["name"],
         "email": parsed["email"],
@@ -91,7 +57,7 @@ async def match_resume(
     """
     if len(job_description) > MAX_JOB_DESCRIPTION_CHARS:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Job description is too long")
-    parsed = await _parse_upload(file)
+    parsed = await parse_upload(file)
     return await run_in_threadpool(
         _build_match, parsed, job_description, required_skills, preferred_skills, minimum_years, education
     )

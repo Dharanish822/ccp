@@ -3,17 +3,23 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
-import { getCandidates, CandidateRecord, compareByFit, getCandidateInsights, isSampleCandidate } from "../../lib/candidates";
+import { listCandidates, CandidateRecord, compareByFit, getCandidateInsights } from "../../lib/candidates";
 import FairnessScanner from "../../components/FairnessScanner";
 import { useRequireAuth } from "../../lib/auth";
 
 export default function DashboardPage() {
   const { user, signOut } = useRequireAuth();
   const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
   const [viewFilter, setViewFilter] = useState<"all" | "top" | "new">("all");
 
   useEffect(() => {
-    if (user) setCandidates(getCandidates());
+    if (!user) return;
+    listCandidates()
+      .then(setCandidates)
+      .catch((error) => setLoadError(error instanceof Error ? error.message : "Could not load candidates."))
+      .finally(() => setIsLoading(false));
   }, [user]);
 
   const savedCandidates = useMemo(() => candidates.filter((candidate) => candidate.isSaved !== false), [candidates]);
@@ -79,7 +85,7 @@ export default function DashboardPage() {
           <div className="grid gap-6 sm:grid-cols-2">
             {[
               { label: "Total Candidates", value: candidates.length },
-              { label: "Uploaded Resumes", value: candidates.filter((candidate) => !isSampleCandidate(candidate)).length },
+              { label: "Shortlisted", value: pipelineInsights.shortlisted },
               { label: "Scored vs a job", value: pipelineInsights.scoredCount },
               { label: "Avg. Fit Score", value: pipelineInsights.avgFit ?? "—" },
             ].map((metric) => (
@@ -167,7 +173,11 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {visibleCandidates.length === 0 ? (
+            {loadError ? (
+              <div className="rounded-[1.5rem] border border-rose-500/30 bg-rose-500/10 p-6 text-rose-200 md:col-span-2 xl:col-span-3">{loadError}</div>
+            ) : isLoading ? (
+              <div className="rounded-[1.5rem] border border-white/10 bg-slate-950/30 p-6 text-slate-400 md:col-span-2 xl:col-span-3">Loading candidates...</div>
+            ) : visibleCandidates.length === 0 ? (
               <div className="rounded-[1.5rem] border border-dashed border-white/10 bg-slate-950/30 p-6 text-slate-300 md:col-span-2 xl:col-span-3">
                 {viewFilter === "top"
                   ? "No candidates have a fit score yet. Open a profile and score it against a job."
@@ -182,9 +192,6 @@ export default function DashboardPage() {
                       <p className="text-sm text-slate-400">{candidate.role}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      {isSampleCandidate(candidate) && (
-                        <span className="rounded-full bg-amber-400/10 px-2 py-1 text-[10px] uppercase tracking-[0.15em] text-amber-200">Sample</span>
-                      )}
                       <span className="rounded-full bg-cyan-500/10 px-2 py-1 text-xs text-cyan-200" title="Fit score">
                         {candidate.match ? candidate.match.score : "Not scored"}
                       </span>

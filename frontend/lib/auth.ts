@@ -13,8 +13,9 @@ export type CurrentUser = {
 };
 
 const TOKEN_KEY = "intellihire_token";
-// Flag from the old browser-only login. Removed on sign-in/out so it can't be mistaken for a session.
-const LEGACY_KEY = "intellihire_auth";
+// Left over from the browser-only version: the old login flag and candidate list. Candidates now live
+// on the backend, so these are never read; they are removed on sign-in/out.
+const LEGACY_KEYS = ["intellihire_auth", "intellihire_candidates"];
 
 function readToken(): string | null {
   try {
@@ -27,7 +28,7 @@ function readToken(): string | null {
 export function clearSession() {
   try {
     window.localStorage.removeItem(TOKEN_KEY);
-    window.localStorage.removeItem(LEGACY_KEY);
+    LEGACY_KEYS.forEach((key) => window.localStorage.removeItem(key));
   } catch {
     // storage blocked: nothing to clear
   }
